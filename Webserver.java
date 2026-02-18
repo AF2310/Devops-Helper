@@ -3,7 +3,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.*;
 
 public class Webserver {
   private static final int THREAD_SIZE = 10;
@@ -32,6 +31,24 @@ public class Webserver {
       threadPool.shutdown();
     }
 
+
+  }
+
+  private static class RequestHandler implements Runnable {
+    private Socket clientSocket;
+
+    public RequestHandler(Socket clientSocket) {
+      this.clientSocket = clientSocket;
+    }
+
+    @Override
+    public void run() {
+      try (Socket socket = this.clientSocket) {
+        System.out.println("Handling connection in thread");
+      } catch (IOException e) {
+        System.err.println("Error: " + e.getMessage());
+      }
+    }
 
   }
 
