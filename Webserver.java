@@ -4,7 +4,7 @@ import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class Webserver {
+public class WebServer {
   private static final int THREAD_SIZE = 10;
   public static void main(String[] args){
     if (args.length != 1) {
