@@ -2,21 +2,48 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class WebServer {
   private static final int THREAD_SIZE = 10;
+  private static Path publicDir;
   public static void main(String[] args){
-    if (args.length != 1) {
+    if (args.length != 2) {
       System.err.println(" java WebServer <port>");
       System.exit(1);
 
     }
 
-    int port = Integer.parseInt(args[0]);
+    int port;
+    try {
+      port = Integer.parseInt(args[0]);
+    } catch (NumberFormatException e) {
+      System.err.println("Invalid port number: " + args[0]);
+      System.exit(1);
+      return;
+    }
+
+    publicDir = Paths.get(args[1]);
+    try {
+      publicDir = Paths.get(args[1]).toAbsolutePath().normalize();
+      if (!Files.isDirectory(publicDir)) {
+        System.err.println("Public directory does not exist or is not a directory: " + publicDir);
+        return;
+      }
+    } catch (InvalidPathException e) {
+      System.err.println("Invalid public directory path: " + args[1]);
+      return;
+    }
+
     ExecutorService threadPool = Executors.newFixedThreadPool(THREAD_SIZE);
 
     try (ServerSocket serverSocket = new ServerSocket(port)) {
@@ -58,15 +85,26 @@ public class WebServer {
         }
 
         System.out.println("Request: " + requestLine);
+        
+        // Read and discard HTTP headers
+        String headerLine = in.readLine();
+        while (headerLine != null && !headerLine.isEmpty()) {
+          headerLine = in.readLine();
+        }
+        
         String[] parts = requestLine.split(" ");
 
         if (parts.length != 3) {
+          sendError(out, 400, "Bad Request");
           return;
         }
 
-        String method = parts[0];
 
-        if (!method.equals("GET")) {
+        String method = parts[0];
+        String rawPath = parts[1];
+        String httpVersion = parts[2];
+
+        /*if (!method.equals("GET")) {
           String statusLine = "HTTP/1.1 200 OK\r\n";
           String contentTypeHeader = "Content-Type: text/html\r\n";
           String responseBody = "<html><body><h1>Hello from server!</h1></body></html>";
@@ -78,7 +116,62 @@ public class WebServer {
           System.out.println("fixed response");
 
           
+        }*/
+        if (!method.equals("GET")) {
+          sendError(out, 405, "Method Not Allowed");
+          return;
         }
+
+        String decodedPath;
+
+        try {
+          decodedPath = URLDecoder.decode(rawPath, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+          sendError(out, 400, "Bad Request");
+          return;
+        }
+
+        int queryIndex = decodedPath.indexOf('?');
+
+        if (queryIndex != -1) {
+          decodedPath = decodedPath.substring(0, queryIndex);
+        }
+
+        Path requestedPath;
+        try {
+          requestedPath = publicDir.resolve(decodedPath.substring(1)).normalize();
+        } catch (Exception e) {
+          sendError(out, 400, "Bad Request");
+          return;
+        }
+
+        if (!requestedPath.startsWith(publicDir)) {
+          sendError(out, 403, "Forbidden");
+          return;
+        }
+
+        if (Files.isDirectory(requestedPath)) {
+          requestedPath = requestedPath.resolve("index.html");
+        }
+
+        if (!Files.exists(requestedPath) || Files.isHidden(requestedPath) || !Files.isReadable(requestedPath)) {
+          sendError(out, 404, "Not Found");
+          return;
+        }
+
+        String contentType = getContentType(requestedPath);
+        long contentLength = Files.size(requestedPath);
+
+        out.write("HTTP/1.1 200 OK\r\n".getBytes());
+        out.write(("Content-Type: " + contentType + "\r\n").getBytes());
+        out.write(("Content-Length: " + contentLength + "\r\n").getBytes());
+        out.write("Connection: close\r\n".getBytes());
+        out.write("\r\n".getBytes());
+
+        Files.copy(requestedPath, out);
+        out.flush();
+        System.out.println("Served: " + requestedPath + " (" + contentType + ", " + contentLength + " bytes)");
+
 
     
 
@@ -109,8 +202,65 @@ public class WebServer {
 
   }
 
+  private String getContentType(Path path) {
+    String fileName = path.getFileName().toString().toLowerCase();
+    if (fileName.endsWith(".html") || fileName.endsWith(".htm")) {
+      return "text/html";
+    } else if (fileName.endsWith(".css")) {
+      return "text/css";
+    } else if (fileName.endsWith(".js")) {
+      return "application/javascript";
+    } else if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) {
+      return "image/jpeg";
+    } else if (fileName.endsWith(".png")) {
+      return "image/png";
+    } else if (fileName.endsWith(".gif")) {
+      return "image/gif";
+    } else if (fileName.endsWith(".txt")) {
+      return "text/plain";
+    } else {
+      return "application/octet-stream";
+    }
+  }
+  
+  private void sendError(OutputStream out, int statusCode, String message) throws IOException {
+    String statusLine;
+    String reasonPhrase;
+    switch (statusCode) {
+      case 400:
+        statusLine = "HTTP/1.1 400 Bad Request\r\n";
+        reasonPhrase = "400 Bad Request";
+        break;
+      case 403:
+        statusLine = "HTTP/1.1 403 Forbidden\r\n";
+        reasonPhrase = "403 Forbidden";
+        break;
+      case 404:
+        statusLine = "HTTP/1.1 404 Not Found\r\n";
+        reasonPhrase = "404 Not Found";
+        break;
+      case 405:
+        statusLine = "HTTP/1.1 405 Method Not Allowed\r\n";
+        reasonPhrase = "405 Method Not Allowed";
+        break;
+      default:
+        statusLine = "HTTP/1.1 500 Internal Server Error\r\n";
+        reasonPhrase = "500 Internal Server Error";
+    }
 
-  
-  
-}
+    String responseBody = "<html><body><h1>" + reasonPhrase + "</h1></body></html>";
+
+    String response = statusLine +
+    "Content-Type: text/html\r\n" +
+    "Content-Length: " + responseBody.length() + "\r\n" +
+    "Connection: close\r\n" +
+    "\r\n" +
+    responseBody;
+    out.write(response.getBytes());
+    out.flush();
+    System.err.println("Error " + statusCode + ": " + message);
+  }
+
+
+      }
 }
