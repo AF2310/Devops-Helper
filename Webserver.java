@@ -57,6 +57,10 @@ public class WebServer {
 
     } catch (IOException e) {
       System.err.println("Could not start server: " + e.getMessage());
+      e.printStackTrace();
+    } catch (Exception e) {
+      System.err.println("Unexpected error: " + e.getMessage());
+      e.printStackTrace();
     } finally {
       threadPool.shutdown();
     }
