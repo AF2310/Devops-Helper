@@ -121,8 +121,13 @@ public class WebServer {
 
           
         }*/
+        if (!httpVersion.equals("HTTP/1.1")) {
+            sendError(out, 400, "Bad Request");
+            return;
+        }
+       
         if (!method.equals("GET")) {
-          sendError(out, 405, "Method Not Allowed");
+          sendError(out, 400, "Method Not Allowed");
           return;
         }
 
@@ -133,6 +138,11 @@ public class WebServer {
         } catch (UnsupportedEncodingException e) {
           sendError(out, 400, "Bad Request");
           return;
+        }
+        /* redirect the page to an other one call sendRedirect */
+        if (decodedPath.equals("/redirect")) {
+            sendRedirect(out, "https://www.lnu.se");
+            return;
         }
 
         int queryIndex = decodedPath.indexOf('?');
@@ -267,4 +277,16 @@ public class WebServer {
 
 
       }
+  /* redirect the page to an other one call sendRedirect */    
+  private static void sendRedirect(OutputStream out, String location) throws IOException {
+      String response =
+          "HTTP/1.1 302 Found\r\n" +
+          "Location: " + location + "\r\n" +
+          "Content-Length: 0\r\n" +
+          "Connection: close\r\n" +
+          "\r\n";
+      out.write(response.getBytes());
+      out.flush();
+      System.out.println("Redirecting to: " + location);
+  }
 }
