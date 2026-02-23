@@ -129,7 +129,7 @@ public class WebServer {
         }
 
         if (method.equals("POST")) {
-            handlePost(in, out, rawPath);
+            handlePost(socket, in, out, rawPath);
             return;
         }
 
@@ -292,7 +292,7 @@ public class WebServer {
   }
 
 
-  private static void handlePost(BufferedReader in, OutputStream out, String path) throws IOException {
+  private static void handlePost(Socket socket, BufferedReader in, OutputStream out, String path) throws IOException {
 
       // Lire headers pour récupérer Content-Length
       int contentLength = 0;
@@ -303,14 +303,17 @@ public class WebServer {
           }
       }
 
-      char[] body = new char[contentLength];
-      in.read(body, 0, contentLength);
-      String requestBody = new String(body);
-
       if (path.equals("/login")) {
+          char[] body = new char[contentLength];
+          in.read(body, 0, contentLength);
+          String requestBody = new String(body);
           handleLogin(out, requestBody);
+
       } else if (path.equals("/upload")) {
-          handleUpload(out, requestBody);
+          byte[] body = new byte[contentLength];
+          socket.getInputStream().read(body, 0, contentLength);
+          handleUpload(out, body);
+
       } else {
           sendError(out, 404, "Not Found");
       }
@@ -336,19 +339,28 @@ public class WebServer {
   }
 
 
-  private static void handleUpload(OutputStream out, String body) throws IOException {
 
-      String responseBody = "<html><body><h1>Upload received (not implemented yet)</h1></body></html>";
 
-      String response =
-          "HTTP/1.1 200 OK\r\n" +
-          "Content-Type: text/html\r\n" +
-          "Content-Length: " + responseBody.length() + "\r\n" +
-          "Connection: close\r\n\r\n" +
-          responseBody;
+  private static void handleUpload(OutputStream out, byte[] body) throws IOException {
 
-      out.write(response.getBytes());
-      out.flush();
+      String bodyStr = new String(body);
+
+      int fileStart = bodyStr.indexOf("\r\n\r\n") + 4;
+      int fileEnd = bodyStr.lastIndexOf("\r\n------");
+
+      if (fileStart < 0 || fileEnd < 0) {
+          sendError(out, 400, "Bad Upload");
+          return;
+      }
+
+      byte[] fileBytes = new byte[fileEnd - fileStart];
+      System.arraycopy(body, fileStart, fileBytes, 0, fileBytes.length);
+
+      Path uploadPath = publicDir.resolve("uploads/uploaded.png");
+
+      Files.write(uploadPath, fileBytes);
+
+      send200(out, "Image uploaded successfully!");
   }
 
 
