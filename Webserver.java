@@ -90,11 +90,7 @@ public class WebServer {
 
         System.out.println("Request: " + requestLine);
         
-        // Read and discard HTTP headers
-        String headerLine = in.readLine();
-        while (headerLine != null && !headerLine.isEmpty()) {
-          headerLine = in.readLine();
-        }
+
         
         String[] parts = requestLine.split(" ");
 
@@ -125,10 +121,16 @@ public class WebServer {
             sendError(out, 400, "Bad Request");
             return;
         }
-       
-        if (!method.equals("GET")) {
-          sendError(out, 400, "Method Not Allowed");
-          return;
+
+        /*accept only if it's a get or post method*/
+        if (!method.equals("GET") && !method.equals("POST")) {
+            sendError(out, 405, "Method Not Allowed");
+            return;
+        }
+
+        if (method.equals("POST")) {
+            handlePost(in, out, rawPath);
+            return;
         }
 
         String decodedPath;
@@ -212,11 +214,11 @@ public class WebServer {
           
         } catch (IOException e) {
         }
+      }
     }
-
   }
 
-  private String getContentType(Path path) {
+  private static String getContentType(Path path) {
     String fileName = path.getFileName().toString().toLowerCase();
     if (fileName.endsWith(".html") || fileName.endsWith(".htm")) {
       return "text/html";
@@ -237,7 +239,7 @@ public class WebServer {
     }
   }
   
-  private void sendError(OutputStream out, int statusCode, String message) throws IOException {
+  private static void sendError(OutputStream out, int statusCode, String message) throws IOException {
     String statusLine;
     String reasonPhrase;
     switch (statusCode) {
@@ -276,7 +278,6 @@ public class WebServer {
   }
 
 
-      }
   /* redirect the page to an other one call sendRedirect */    
   private static void sendRedirect(OutputStream out, String location) throws IOException {
       String response =
@@ -288,5 +289,94 @@ public class WebServer {
       out.write(response.getBytes());
       out.flush();
       System.out.println("Redirecting to: " + location);
+  }
+
+
+  private static void handlePost(BufferedReader in, OutputStream out, String path) throws IOException {
+
+      // Lire headers pour récupérer Content-Length
+      int contentLength = 0;
+      String line;
+      while (!(line = in.readLine()).isEmpty()) {
+          if (line.startsWith("Content-Length:")) {
+              contentLength = Integer.parseInt(line.split(":")[1].trim());
+          }
+      }
+
+      char[] body = new char[contentLength];
+      in.read(body, 0, contentLength);
+      String requestBody = new String(body);
+
+      if (path.equals("/login")) {
+          handleLogin(out, requestBody);
+      } else if (path.equals("/upload")) {
+          handleUpload(out, requestBody);
+      } else {
+          sendError(out, 404, "Not Found");
+      }
+  }
+
+
+  private static void handleLogin(OutputStream out, String body) throws IOException {
+
+    // body = username=admin&password=1234
+    String[] params = body.split("&");
+    String username = params[0].split("=")[1];
+    String password = params[1].split("=")[1];
+
+    // Lire credentials.txt
+    String storedUser = "admin";
+    String storedPass = "1234";
+
+    if (username.equals(storedUser) && password.equals(storedPass)) {
+        send200(out, "Login successful");
+    } else {
+        send401(out);
+    }
+  }
+
+
+  private static void handleUpload(OutputStream out, String body) throws IOException {
+
+      String responseBody = "<html><body><h1>Upload received (not implemented yet)</h1></body></html>";
+
+      String response =
+          "HTTP/1.1 200 OK\r\n" +
+          "Content-Type: text/html\r\n" +
+          "Content-Length: " + responseBody.length() + "\r\n" +
+          "Connection: close\r\n\r\n" +
+          responseBody;
+
+      out.write(response.getBytes());
+      out.flush();
+  }
+
+
+  private static void send200(OutputStream out, String message) throws IOException {
+      String body = "<html><body><h1>" + message + "</h1></body></html>";
+
+      String response =
+          "HTTP/1.1 200 OK\r\n" +
+          "Content-Type: text/html\r\n" +
+          "Content-Length: " + body.length() + "\r\n" +
+          "Connection: close\r\n\r\n" +
+          body;
+
+      out.write(response.getBytes());
+      out.flush();
+  }
+
+  private static void send401(OutputStream out) throws IOException {
+      String body = "<html><body><h1>401 Unauthorized</h1></body></html>";
+
+      String response =
+          "HTTP/1.1 401 Unauthorized\r\n" +
+          "Content-Type: text/html\r\n" +
+          "Content-Length: " + body.length() + "\r\n" +
+          "Connection: close\r\n\r\n" +
+          body;
+
+      out.write(response.getBytes());
+      out.flush();
   }
 }
