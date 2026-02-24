@@ -326,10 +326,13 @@ public class WebServer {
     String[] params = body.split("&");
     String username = params[0].split("=")[1];
     String password = params[1].split("=")[1];
-
+    
+    username = URLDecoder.decode(username, "UTF-8");
+    password = URLDecoder.decode(password, "UTF-8");
     // Lire credentials.txt
-    String storedUser = "admin";
-    String storedPass = "1234";
+    String[] credentials = readCredentials();
+    String storedUser = credentials[0];
+    String storedPass = credentials[1];
 
     if (username.equals(storedUser) && password.equals(storedPass)) {
         send200(out, "Login successful");
@@ -391,4 +394,25 @@ public class WebServer {
       out.write(response.getBytes());
       out.flush();
   }
+
+  private static String[] readCredentials() throws IOException {
+
+      Path credPath = Paths.get("credentials.json");
+      String json = Files.readString(credPath);
+
+      String username = json.split("\"username\"")[1]
+                            .split(":")[1]
+                            .split(",")[0]
+                            .replace("\"", "")
+                            .trim();
+
+      String password = json.split("\"password\"")[1]
+                            .split(":")[1]
+                            .split("}")[0]
+                            .replace("\"", "")
+                            .trim();
+
+      return new String[]{username, password};
+  }
+
 }
