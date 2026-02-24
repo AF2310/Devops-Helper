@@ -238,7 +238,7 @@ public class WebServer {
       return "application/octet-stream";
     }
   }
-  
+  /* send error response with status code and message (400, 403, 404, 405, 500) */
   private static void sendError(OutputStream out, int statusCode, String message) throws IOException {
     String statusLine;
     String reasonPhrase;
@@ -278,7 +278,7 @@ public class WebServer {
   }
 
 
-  /* redirect the page to an other one call sendRedirect */    
+  /* redirect the page to an other one, call function sendRedirect, code 302 */    
   private static void sendRedirect(OutputStream out, String location) throws IOException {
       String response =
           "HTTP/1.1 302 Found\r\n" +
@@ -291,10 +291,10 @@ public class WebServer {
       System.out.println("Redirecting to: " + location);
   }
 
-
+  /* read the request POST and select either the function login handling or upload handling */    
   private static void handlePost(Socket socket, BufferedReader in, OutputStream out, String path) throws IOException {
 
-      // Lire headers pour récupérer Content-Length
+      /* Read headers to collect Content-Length */ 
       int contentLength = 0;
       String line;
       while (!(line = in.readLine()).isEmpty()) {
@@ -302,7 +302,7 @@ public class WebServer {
               contentLength = Integer.parseInt(line.split(":")[1].trim());
           }
       }
-
+      /* check what's the request (login or upload) and send it to the right function */ 
       if (path.equals("/login")) {
           char[] body = new char[contentLength];
           in.read(body, 0, contentLength);
@@ -319,31 +319,49 @@ public class WebServer {
       }
   }
 
-
+  /* Process the login request, extract the username and password form the entry and compare with the stored credentials and return 200 ok or 401 unauthorized */
   private static void handleLogin(OutputStream out, String body) throws IOException {
 
-    // body = username=admin&password=1234
+    /* how looks the body = username=admin&password=1234, need to extract username and password */
     String[] params = body.split("&");
     String username = params[0].split("=")[1];
     String password = params[1].split("=")[1];
-    
+
     username = URLDecoder.decode(username, "UTF-8");
     password = URLDecoder.decode(password, "UTF-8");
-    // Lire credentials.txt
+    /* Read credentials.json */
     String[] credentials = readCredentials();
     String storedUser = credentials[0];
     String storedPass = credentials[1];
-
+    /* test if it's correct */
     if (username.equals(storedUser) && password.equals(storedPass)) {
         send200(out, "Login successful");
     } else {
         send401(out);
     }
   }
+  /* function who extract the credentials from the json file and return them */
+  private static String[] readCredentials() throws IOException {
 
+      Path credPath = Paths.get("credentials.json");
+      String json = Files.readString(credPath);
 
+      String username = json.split("\"username\"")[1]
+                            .split(":")[1]
+                            .split(",")[0]
+                            .replace("\"", "")
+                            .trim();
 
+      String password = json.split("\"password\"")[1]
+                            .split(":")[1]
+                            .split("}")[0]
+                            .replace("\"", "")
+                            .trim();
 
+      return new String[]{username, password};
+  }
+
+  /* handle the upload request, extract only png file and store it in the repository pubilc/uploads */
   private static void handleUpload(OutputStream out, byte[] body) throws IOException {
 
       String bodyStr = new String(body);
@@ -366,7 +384,7 @@ public class WebServer {
       send200(out, "Image uploaded successfully!");
   }
 
-
+  /* send a code 200 ok html response */
   private static void send200(OutputStream out, String message) throws IOException {
       String body = "<html><body><h1>" + message + "</h1></body></html>";
 
@@ -380,7 +398,7 @@ public class WebServer {
       out.write(response.getBytes());
       out.flush();
   }
-
+  /* send a code 401 unauthorized html response if unauthorized */
   private static void send401(OutputStream out) throws IOException {
       String body = "<html><body><h1>401 Unauthorized</h1></body></html>";
 
@@ -394,25 +412,4 @@ public class WebServer {
       out.write(response.getBytes());
       out.flush();
   }
-
-  private static String[] readCredentials() throws IOException {
-
-      Path credPath = Paths.get("credentials.json");
-      String json = Files.readString(credPath);
-
-      String username = json.split("\"username\"")[1]
-                            .split(":")[1]
-                            .split(",")[0]
-                            .replace("\"", "")
-                            .trim();
-
-      String password = json.split("\"password\"")[1]
-                            .split(":")[1]
-                            .split("}")[0]
-                            .replace("\"", "")
-                            .trim();
-
-      return new String[]{username, password};
-  }
-
 }
