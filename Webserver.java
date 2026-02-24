@@ -117,6 +117,7 @@ public class WebServer {
 
           
         }*/
+       /* if the request is poorly constructed the server send back error 400 */
         if (!httpVersion.equals("HTTP/1.1")) {
             sendError(out, 400, "Bad Request");
             return;
