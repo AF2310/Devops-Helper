@@ -13,9 +13,13 @@ import java.nio.file.Paths;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class WebServer {
+// HTTP server accepts connections and  each request to a thread.
+class WebServer {
   private static final int THREAD_SIZE = 10;
   private static Path publicDir;
+
+  // starts server socket and thread pool, accepts incoming connections and submit them to the thread pool.
+  // Each request is handled by the request handler class
   public static void main(String[] args){
     if (args.length != 2) {
       System.err.println(" java WebServer <port>");
@@ -68,6 +72,8 @@ public class WebServer {
 
   }
 
+  // request handler reads requests parses them and sends responces
+  // also handles errors creates redirections and sends back the correct error code responce
   private static class RequestHandler implements Runnable {
     private Socket clientSocket;
 
@@ -218,7 +224,7 @@ public class WebServer {
       }
     }
   }
-
+  // function that returns  the content type of the file based on the extension
   private static String getContentType(Path path) {
     String fileName = path.getFileName().toString().toLowerCase();
     if (fileName.endsWith(".html") || fileName.endsWith(".htm")) {
