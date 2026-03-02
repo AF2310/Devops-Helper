@@ -10,21 +10,22 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// HTTP server accepts connections and  each request to a thread.
+// HTTP server accepts connections and dispatches each request to a thread.
 class WebServer {
   private static final int THREAD_SIZE = 10;
   private static Path publicDir;
 
   // starts server socket and thread pool, accepts incoming connections and submit them to the thread pool.
   // Each request is handled by the request handler class
-  public static void main(String[] args){
+  public static void main(String[] args) {
     if (args.length != 2) {
       System.err.println(" java WebServer <port>");
       System.exit(1);
-
     }
 
     int port;
@@ -56,9 +57,7 @@ class WebServer {
         Socket clientSocket = serverSocket.accept();
         System.out.println("New connection from " + clientSocket.getInetAddress());
         threadPool.execute(new RequestHandler(clientSocket));
-
       }
-
     } catch (IOException e) {
       System.err.println("Could not start server: " + e.getMessage());
       e.printStackTrace();
@@ -68,12 +67,10 @@ class WebServer {
     } finally {
       threadPool.shutdown();
     }
-
-
   }
 
-  // request handler reads requests parses them and sends responces
-  // also handles errors creates redirections and sends back the correct error code responce
+  // request handler reads requests, parses them and sends responses
+  // also handles errors, creates redirections and sends back the correct error code response
   private static class RequestHandler implements Runnable {
     private Socket clientSocket;
 
@@ -95,9 +92,7 @@ class WebServer {
         }
 
         System.out.println("Request: " + requestLine);
-        
 
-        
         String[] parts = requestLine.split(" ");
 
         if (parts.length != 3) {
@@ -105,39 +100,25 @@ class WebServer {
           return;
         }
 
-
         String method = parts[0];
         String rawPath = parts[1];
         String httpVersion = parts[2];
 
-        /*if (!method.equals("GET")) {
-          String statusLine = "HTTP/1.1 200 OK\r\n";
-          String contentTypeHeader = "Content-Type: text/html\r\n";
-          String responseBody = "<html><body><h1>Hello from server!</h1></body></html>";
-          String contentLengthHeader = "Content-Length: " + responseBody.length() + "\r\n";
-          String blankLine = "\r\n";
-          String response = statusLine + contentTypeHeader + contentLengthHeader + blankLine + responseBody;
-          out.write(response.getBytes());
-          out.flush();
-          System.out.println("fixed response");
-
-          
-        }*/
-       /* if the request is poorly constructed the server send back error 400 */
+        /* if the request is poorly constructed the server sends back error 400 */
         if (!httpVersion.equals("HTTP/1.1")) {
-            sendError(out, 400, "Bad Request");
-            return;
+          sendError(out, 400, "Bad Request");
+          return;
         }
 
-        /*accept only if it's a get or post method*/
+        /* accept only if it's a GET or POST method */
         if (!method.equals("GET") && !method.equals("POST")) {
-            sendError(out, 405, "Method Not Allowed");
-            return;
+          sendError(out, 405, "Method Not Allowed");
+          return;
         }
 
         if (method.equals("POST")) {
-            handlePost(socket, in, out, rawPath);
-            return;
+          handlePost(socket, in, out, rawPath);
+          return;
         }
 
         String decodedPath;
@@ -148,14 +129,14 @@ class WebServer {
           sendError(out, 400, "Bad Request");
           return;
         }
-        /* redirect the page to an other one call sendRedirect */
+
+        /* redirect the page to another one */
         if (decodedPath.equals("/redirect")) {
-            sendRedirect(out, "https://www.lnu.se");
-            return;
+          sendRedirect(out, "https://www.lnu.se");
+          return;
         }
 
         int queryIndex = decodedPath.indexOf('?');
-
         if (queryIndex != -1) {
           decodedPath = decodedPath.substring(0, queryIndex);
         }
@@ -195,36 +176,26 @@ class WebServer {
         out.flush();
         System.out.println("Served: " + requestedPath + " (" + contentType + ", " + contentLength + " bytes)");
 
-
-    
-
-
-
-      
       } catch (IOException e) {
         System.err.println("Error: " + e.getMessage());
       } finally {
         try {
           if (in != null) in.close();
-          
         } catch (IOException e) {
         }
-
         try {
           if (out != null) out.close();
-          
         } catch (IOException e) {
         }
-
         try {
           if (socket != null && !socket.isClosed()) socket.close();
-          
         } catch (IOException e) {
         }
       }
     }
   }
-  // function that returns  the content type of the file based on the extension
+
+  // function that returns the content type of the file based on the extension
   private static String getContentType(Path path) {
     String fileName = path.getFileName().toString().toLowerCase();
     if (fileName.endsWith(".html") || fileName.endsWith(".htm")) {
@@ -245,6 +216,17 @@ class WebServer {
       return "application/octet-stream";
     }
   }
+
+  /* Sanitize string to prevent XSS in HTML responses */
+  private static String sanitizeHtml(String input) {
+    if (input == null) return "";
+    return input.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#x27;");
+  }
+
   /* send error response with status code and message (400, 403, 404, 405, 500) */
   private static void sendError(OutputStream out, int statusCode, String message) throws IOException {
     String statusLine;
@@ -271,152 +253,254 @@ class WebServer {
         reasonPhrase = "500 Internal Server Error";
     }
 
-    String responseBody = "<html><body><h1>" + reasonPhrase + "</h1></body></html>";
+    /* Sanitize the reason phrase to prevent reflected XSS */
+    String safeReason = sanitizeHtml(reasonPhrase);
+    String responseBody = "<html><body><h1>" + safeReason + "</h1></body></html>";
+    byte[] bodyBytes = responseBody.getBytes("UTF-8");
 
     String response = statusLine +
-    "Content-Type: text/html\r\n" +
-    "Content-Length: " + responseBody.length() + "\r\n" +
-    "Connection: close\r\n" +
-    "\r\n" +
-    responseBody;
-    out.write(response.getBytes());
+        "Content-Type: text/html; charset=UTF-8\r\n" +
+        "Content-Length: " + bodyBytes.length + "\r\n" +
+        "Connection: close\r\n" +
+        "\r\n";
+    out.write(response.getBytes("UTF-8"));
+    out.write(bodyBytes);
     out.flush();
-    System.err.println("Error " + statusCode + ": " + message);
+    System.err.println("Error " + statusCode + ": " + sanitizeHtml(message));
   }
 
-
-  /* redirect the page to an other one, call function sendRedirect, code 302 */    
+  /* redirect the page to another one, code 302 */
   private static void sendRedirect(OutputStream out, String location) throws IOException {
-      String response =
-          "HTTP/1.1 302 Found\r\n" +
-          "Location: " + location + "\r\n" +
-          "Content-Length: 0\r\n" +
-          "Connection: close\r\n" +
-          "\r\n";
-      out.write(response.getBytes());
-      out.flush();
-      System.out.println("Redirecting to: " + location);
+    String response =
+        "HTTP/1.1 302 Found\r\n" +
+        "Location: " + location + "\r\n" +
+        "Content-Length: 0\r\n" +
+        "Connection: close\r\n" +
+        "\r\n";
+    out.write(response.getBytes("UTF-8"));
+    out.flush();
+    System.out.println("Redirecting to: " + location);
   }
 
-  /* read the request POST and select either the function login handling or upload handling */    
+  /* read the POST request and route to login or upload handler */
   private static void handlePost(Socket socket, BufferedReader in, OutputStream out, String path) throws IOException {
-
-      /* Read headers to collect Content-Length */ 
-      int contentLength = 0;
-      String line;
-      while (!(line = in.readLine()).isEmpty()) {
-          if (line.startsWith("Content-Length:")) {
-              contentLength = Integer.parseInt(line.split(":")[1].trim());
-          }
+    /* Read headers to collect Content-Length and Content-Type */
+    int contentLength = 0;
+    String contentType = "";
+    String line;
+    while (!(line = in.readLine()).isEmpty()) {
+      if (line.toLowerCase().startsWith("content-length:")) {
+        try {
+          contentLength = Integer.parseInt(line.split(":")[1].trim());
+        } catch (NumberFormatException e) {
+          sendError(out, 400, "Invalid Content-Length");
+          return;
+        }
       }
-      /* check what's the request (login or upload) and send it to the right function */ 
-      if (path.equals("/login")) {
-          char[] body = new char[contentLength];
-          in.read(body, 0, contentLength);
-          String requestBody = new String(body);
-          handleLogin(out, requestBody);
-
-      } else if (path.equals("/upload")) {
-          byte[] body = new byte[contentLength];
-          socket.getInputStream().read(body, 0, contentLength);
-          handleUpload(out, body);
-
-      } else {
-          sendError(out, 404, "Not Found");
+      if (line.toLowerCase().startsWith("content-type:")) {
+        contentType = line.split(":")[1].trim();
       }
-  }
+    }
 
-  /* Process the login request, extract the username and password form the entry and compare with the stored credentials and return 200 ok or 401 unauthorized */
-  private static void handleLogin(OutputStream out, String body) throws IOException {
+    /* Enforce a maximum body size to prevent memory exhaustion (10 MB) */
+    if (contentLength > 10 * 1024 * 1024) {
+      sendError(out, 413, "Payload Too Large");
+      return;
+    }
 
-    /* how looks the body = username=admin&password=1234, need to extract username and password */
-    String[] params = body.split("&");
-    String username = params[0].split("=")[1];
-    String password = params[1].split("=")[1];
+    if (path.equals("/login")) {
+      char[] body = new char[contentLength];
+      int totalRead = 0;
+      while (totalRead < contentLength) {
+        int read = in.read(body, totalRead, contentLength - totalRead);
+        if (read == -1) break;
+        totalRead += read;
+      }
+      String requestBody = new String(body, 0, totalRead);
+      handleLogin(out, requestBody);
 
-    username = URLDecoder.decode(username, "UTF-8");
-    password = URLDecoder.decode(password, "UTF-8");
-    /* Read credentials.json */
-    String[] credentials = readCredentials();
-    String storedUser = credentials[0];
-    String storedPass = credentials[1];
-    /* test if it's correct */
-    if (username.equals(storedUser) && password.equals(storedPass)) {
-        send200(out, "Login successful");
+    } else if (path.equals("/upload")) {
+      /* Validate Content-Type for multipart uploads */
+      if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
+        sendError(out, 400, "Expected multipart/form-data");
+        return;
+      }
+      byte[] body = new byte[contentLength];
+      int totalRead = 0;
+      java.io.InputStream rawIn = socket.getInputStream();
+      while (totalRead < contentLength) {
+        int read = rawIn.read(body, totalRead, contentLength - totalRead);
+        if (read == -1) break;
+        totalRead += read;
+      }
+      handleUpload(out, body);
+
     } else {
-        send401(out);
+      sendError(out, 404, "Not Found");
     }
   }
-  /* function who extract the credentials from the json file and return them */
-  private static String[] readCredentials() throws IOException {
 
-      Path credPath = Paths.get("credentials.json");
-      String json = Files.readString(credPath);
-
-      String username = json.split("\"username\"")[1]
-                            .split(":")[1]
-                            .split(",")[0]
-                            .replace("\"", "")
-                            .trim();
-
-      String password = json.split("\"password\"")[1]
-                            .split(":")[1]
-                            .split("}")[0]
-                            .replace("\"", "")
-                            .trim();
-
-      return new String[]{username, password};
+  /* SHA-256 hash utility for password comparison */
+  private static String sha256(String input) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] hash = digest.digest(input.getBytes("UTF-8"));
+      StringBuilder hexString = new StringBuilder();
+      for (byte b : hash) {
+        String hex = Integer.toHexString(0xff & b);
+        if (hex.length() == 1) hexString.append('0');
+        hexString.append(hex);
+      }
+      return hexString.toString();
+    } catch (NoSuchAlgorithmException | UnsupportedEncodingException e) {
+      throw new RuntimeException("SHA-256 not available", e);
+    }
   }
 
-  /* handle the upload request, extract only png file and store it in the repository pubilc/uploads */
-  private static void handleUpload(OutputStream out, byte[] body) throws IOException {
-
-      String bodyStr = new String(body);
-
-      int fileStart = bodyStr.indexOf("\r\n\r\n") + 4;
-      int fileEnd = bodyStr.lastIndexOf("\r\n------");
-
-      if (fileStart < 0 || fileEnd < 0) {
-          sendError(out, 400, "Bad Upload");
-          return;
+  /* Process the login request: extract username and password, hash and compare with stored credentials */
+  private static void handleLogin(OutputStream out, String body) throws IOException {
+    try {
+      String[] params = body.split("&");
+      if (params.length < 2) {
+        sendError(out, 400, "Missing login parameters");
+        return;
       }
 
-      byte[] fileBytes = new byte[fileEnd - fileStart];
-      System.arraycopy(body, fileStart, fileBytes, 0, fileBytes.length);
+      String username = null;
+      String password = null;
 
-      Path uploadPath = publicDir.resolve("uploads/uploaded.png");
+      for (String param : params) {
+        String[] kv = param.split("=", 2);
+        if (kv.length != 2) continue;
+        String key = URLDecoder.decode(kv[0], "UTF-8");
+        String value = URLDecoder.decode(kv[1], "UTF-8");
+        if (key.equals("username")) username = value;
+        if (key.equals("password")) password = value;
+      }
 
-      Files.write(uploadPath, fileBytes);
+      if (username == null || password == null) {
+        sendError(out, 400, "Missing username or password");
+        return;
+      }
 
-      send200(out, "Image uploaded successfully!");
+      /* Read stored credentials */
+      String[] credentials = readCredentials();
+      String storedUser = credentials[0];
+      String storedPassHash = credentials[1];
+
+      /* Hash the input password and compare with stored hash */
+      String inputHash = sha256(password);
+
+      if (username.equals(storedUser) && inputHash.equals(storedPassHash)) {
+        send200(out, "Login successful");
+      } else {
+        send401(out);
+      }
+    } catch (Exception e) {
+      System.err.println("Login error: " + e.getMessage());
+      sendError(out, 400, "Malformed login request");
+    }
   }
 
-  /* send a code 200 ok html response */
+  /* Extract credentials from JSON file - now expects hashed password */
+  private static String[] readCredentials() throws IOException {
+    Path credPath = Paths.get("credentials.json");
+    if (!Files.exists(credPath) || !Files.isReadable(credPath)) {
+      throw new IOException("Credentials file not found or not readable");
+    }
+
+    String json = Files.readString(credPath);
+
+    String username = json.split("\"username\"")[1]
+                          .split(":")[1]
+                          .split(",")[0]
+                          .replace("\"", "")
+                          .trim();
+
+    String password = json.split("\"password_hash\"")[1]
+                          .split(":")[1]
+                          .split("}")[0]
+                          .replace("\"", "")
+                          .trim();
+
+    return new String[]{username, password};
+  }
+
+  /* PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A */
+  private static final byte[] PNG_MAGIC = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+
+  /* Validate that byte array starts with PNG magic bytes */
+  private static boolean isPng(byte[] data) {
+    if (data.length < PNG_MAGIC.length) return false;
+    for (int i = 0; i < PNG_MAGIC.length; i++) {
+      if (data[i] != PNG_MAGIC[i]) return false;
+    }
+    return true;
+  }
+
+  /* Handle the upload request: validate PNG file and store it in public/uploads */
+  private static void handleUpload(OutputStream out, byte[] body) throws IOException {
+    String bodyStr = new String(body);
+
+    int fileStart = bodyStr.indexOf("\r\n\r\n") + 4;
+    int fileEnd = bodyStr.lastIndexOf("\r\n------");
+
+    if (fileStart < 4 || fileEnd < 0 || fileEnd <= fileStart) {
+      sendError(out, 400, "Bad Upload");
+      return;
+    }
+
+    byte[] fileBytes = new byte[fileEnd - fileStart];
+    System.arraycopy(body, fileStart, fileBytes, 0, fileBytes.length);
+
+    /* Validate that the uploaded file is actually a PNG image */
+    if (!isPng(fileBytes)) {
+      sendError(out, 400, "Only PNG files are allowed");
+      return;
+    }
+
+    /* Ensure uploads directory exists */
+    Path uploadsDir = publicDir.resolve("uploads");
+    if (!Files.exists(uploadsDir)) {
+      Files.createDirectories(uploadsDir);
+    }
+
+    Path uploadPath = uploadsDir.resolve("uploaded.png");
+    Files.write(uploadPath, fileBytes);
+
+    send200(out, "Image uploaded successfully!");
+  }
+
+  /* send a 200 OK HTML response - uses byte length for Content-Length */
   private static void send200(OutputStream out, String message) throws IOException {
-      String body = "<html><body><h1>" + message + "</h1></body></html>";
+    String safeMessage = sanitizeHtml(message);
+    String body = "<html><body><h1>" + safeMessage + "</h1></body></html>";
+    byte[] bodyBytes = body.getBytes("UTF-8");
 
-      String response =
-          "HTTP/1.1 200 OK\r\n" +
-          "Content-Type: text/html\r\n" +
-          "Content-Length: " + body.length() + "\r\n" +
-          "Connection: close\r\n\r\n" +
-          body;
+    String response =
+        "HTTP/1.1 200 OK\r\n" +
+        "Content-Type: text/html; charset=UTF-8\r\n" +
+        "Content-Length: " + bodyBytes.length + "\r\n" +
+        "Connection: close\r\n\r\n";
 
-      out.write(response.getBytes());
-      out.flush();
+    out.write(response.getBytes("UTF-8"));
+    out.write(bodyBytes);
+    out.flush();
   }
-  /* send a code 401 unauthorized html response if unauthorized */
+
+  /* send a 401 Unauthorized HTML response */
   private static void send401(OutputStream out) throws IOException {
-      String body = "<html><body><h1>401 Unauthorized</h1></body></html>";
+    String body = "<html><body><h1>401 Unauthorized</h1></body></html>";
+    byte[] bodyBytes = body.getBytes("UTF-8");
 
-      String response =
-          "HTTP/1.1 401 Unauthorized\r\n" +
-          "Content-Type: text/html\r\n" +
-          "Content-Length: " + body.length() + "\r\n" +
-          "Connection: close\r\n\r\n" +
-          body;
+    String response =
+        "HTTP/1.1 401 Unauthorized\r\n" +
+        "Content-Type: text/html; charset=UTF-8\r\n" +
+        "Content-Length: " + bodyBytes.length + "\r\n" +
+        "Connection: close\r\n\r\n";
 
-      out.write(response.getBytes());
-      out.flush();
+    out.write(response.getBytes("UTF-8"));
+    out.write(bodyBytes);
+    out.flush();
   }
 }
