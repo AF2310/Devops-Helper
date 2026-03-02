@@ -25,9 +25,24 @@ class WebServer {
   private static final int THREAD_SIZE = 10;
   private static Path publicDir;
 
-  /* ── Session management ── */
-  // Maps session tokens to usernames. In production, use a proper session store with expiry.
-  private static final Map<String, String> activeSessions = new ConcurrentHashMap<>();
+  /* ── Session management with expiration ── */
+  private static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+  private static final Map<String, SessionEntry> activeSessions = new ConcurrentHashMap<>();
+
+  private static class SessionEntry {
+    final String username;
+    long lastAccess;
+    SessionEntry(String username) {
+      this.username = username;
+      this.lastAccess = System.currentTimeMillis();
+    }
+    boolean isExpired() {
+      return System.currentTimeMillis() - lastAccess > SESSION_TIMEOUT_MS;
+    }
+    void touch() {
+      this.lastAccess = System.currentTimeMillis();
+    }
+  }
 
   /* ── Simple per-IP rate limiter for uploads ── */
   private static final Map<String, long[]> uploadRateMap = new ConcurrentHashMap<>();
@@ -185,8 +200,8 @@ class WebServer {
         out.flush();
 
       } catch (IOException e) {
-        // Logged server-side only; no details sent to client
-        System.err.println("Request processing error");
+        // Logged server-side with context; no details sent to client
+        System.err.println("[WARN] Request processing error: " + e.getClass().getSimpleName());
       } finally {
         try { if (in != null) in.close(); } catch (IOException e) { }
         try { if (out != null) out.close(); } catch (IOException e) { }
@@ -337,11 +352,18 @@ class WebServer {
   /** Extract session user from Cookie header, returns null if not authenticated */
   private static String getSessionUser(String cookieHeader) {
     if (cookieHeader == null || cookieHeader.isEmpty()) return null;
+    cleanExpiredSessions();
     for (String part : cookieHeader.split(";")) {
       String trimmed = part.trim();
       if (trimmed.startsWith("SESSION=")) {
         String token = trimmed.substring(8);
-        return activeSessions.get(token);
+        SessionEntry entry = activeSessions.get(token);
+        if (entry == null || entry.isExpired()) {
+          if (entry != null) activeSessions.remove(token);
+          return null;
+        }
+        entry.touch(); // renew on activity
+        return entry.username;
       }
     }
     return null;
@@ -350,8 +372,13 @@ class WebServer {
   /** Create a new session for the given user, returns Set-Cookie header value */
   private static String createSession(String username) {
     String token = UUID.randomUUID().toString();
-    activeSessions.put(token, username);
+    activeSessions.put(token, new SessionEntry(username));
     return "SESSION=" + token + "; HttpOnly; SameSite=Strict; Path=/";
+  }
+
+  /** Remove expired sessions to prevent memory leaks */
+  private static void cleanExpiredSessions() {
+    activeSessions.entrySet().removeIf(e -> e.getValue().isExpired());
   }
 
   /* ── Rate limiting ── */
@@ -441,8 +468,10 @@ class WebServer {
       String storedUser = credentials[0];
       String storedPassHash = credentials[1];
 
-      /* Verify password with PBKDF2 */
-      if (username.equals(storedUser) && verifyPassword(password, storedPassHash)) {
+      /* Verify password with PBKDF2 - always run verification to prevent timing attacks */
+      boolean userMatches = username.equals(storedUser);
+      boolean passMatches = verifyPassword(password, storedPassHash);
+      if (userMatches && passMatches) {
         String setCookie = createSession(username);
         String responseBody = "<html><body><h1>Login successful</h1></body></html>";
         byte[] bodyBytes = responseBody.getBytes("UTF-8");
@@ -456,9 +485,11 @@ class WebServer {
         out.write(bodyBytes);
         out.flush();
       } else {
+        System.err.println("[SECURITY] Failed login attempt for user: " + sanitizeHtml(username));
         sendError(out, 401, "Unauthorized");
       }
     } catch (Exception e) {
+      System.err.println("[WARN] Login error: " + e.getClass().getSimpleName());
       sendError(out, 400, "Bad Request");
     }
   }
