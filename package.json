@@ -1,0 +1,7 @@
+{
+  "name": "java-webserver-preview",
+  "private": true,
+  "scripts": {
+    "dev": "npx http-server public -p 8080 --no-dotfiles"
+  }
+}
