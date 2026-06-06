@@ -1,0 +1,15 @@
+c:\Users\moner\csharp-assignment3\Assingment4\bin\Debug\net8.0-windows\Assignment4.exe
+c:\Users\moner\csharp-assignment3\Assingment4\bin\Debug\net8.0-windows\Assignment4.deps.json
+c:\Users\moner\csharp-assignment3\Assingment4\bin\Debug\net8.0-windows\Assignment4.runtimeconfig.json
+c:\Users\moner\csharp-assignment3\Assingment4\bin\Debug\net8.0-windows\Assignment4.dll
+c:\Users\moner\csharp-assignment3\Assingment4\bin\Debug\net8.0-windows\Assignment4.pdb
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.GeneratedMSBuildEditorConfig.editorconfig
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.AssemblyInfoInputs.cache
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.AssemblyInfo.cs
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.csproj.CoreCompileInputs.cache
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.sourcelink.json
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.dll
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\refint\Assignment4.dll
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.pdb
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\Assignment4.genruntimeconfig.cache
+c:\Users\moner\csharp-assignment3\Assingment4\obj\Debug\net8.0-windows\ref\Assignment4.dll

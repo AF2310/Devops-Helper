@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Assignment6</AssemblyName>
+    <RootNamespace>Assignment6</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Exclude legacy booking-app files that were replaced by the Development Operations Helper -->
+  <ItemGroup>
+    <Compile Remove="Appointment.cs" />
+    <Compile Remove="BookingManager.cs" />
+    <Compile Remove="Enums.cs" />
+    <Compile Remove="Program_Tests.cs" />
+    <Compile Remove="DevOpsForm.cs" />
+  </ItemGroup>
+
+  <!-- Explicitly include the DevOps helper sources to be clear about project contents -->
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="MainForm.cs" />
+    <Compile Include="ProjectScanner.cs" />
+    <Compile Include="CommandRunner.cs" />
+    <Compile Include="BuildOrchestrator.cs" />
+    <Compile Include="ResultReport.cs" />
+    <Compile Include="ReportWriter.cs" />
+    <Compile Include="AppSettings.cs" />
+  </ItemGroup>
+
+</Project>
